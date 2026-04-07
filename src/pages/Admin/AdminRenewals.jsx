@@ -1,22 +1,30 @@
+import { useState } from 'react';
 import { useCerts } from '../../context/CertContext';
-import { USERS, formatDate, getDaysLeft } from '../../data/mockData';
+import { useAuth } from '../../context/AuthContext';
+import { formatDate } from '../../data/mockData';
 import StatusBadge from '../../components/StatusBadge/StatusBadge';
 import { useNavigate } from 'react-router-dom';
 
 export default function AdminRenewals() {
-    const { certifications, updateCertification } = useCerts();
+    const { certifications, loading, error, refreshCertifications, updateCertification } = useCerts();
+    const { getUserById } = useAuth();
     const navigate = useNavigate();
     const renewals = certifications.filter(c => c.status === 'renewal_pending');
+    const [actionError, setActionError] = useState('');
 
-    function markComplete(cert) {
+    async function markComplete(cert) {
+        setActionError('');
         const newExpiry = new Date(cert.expiryDate);
         newExpiry.setFullYear(newExpiry.getFullYear() + 2);
         const newDate = newExpiry.toISOString().split('T')[0];
-        updateCertification(cert.id, {
+        const result = await updateCertification(cert.id, {
             status: 'active',
             renewalStatus: null,
             expiryDate: newDate,
         });
+        if (!result.success) {
+            setActionError(result.error || 'Failed to mark certification as renewed.');
+        }
     }
 
     return (
@@ -28,6 +36,13 @@ export default function AdminRenewals() {
                 </div>
             </div>
             <div className="card">
+                {loading && <div style={{ color: 'var(--text-light)', marginBottom: 12 }}>Loading certifications...</div>}
+                {(error || actionError) && (
+                    <div style={{ marginBottom: 12 }}>
+                        <div className="login-error" style={{ marginBottom: 8 }}>{actionError || error}</div>
+                        <button className="btn btn-outline btn-sm" onClick={refreshCertifications}>Retry</button>
+                    </div>
+                )}
                 <table>
                     <thead>
                         <tr>
@@ -44,7 +59,7 @@ export default function AdminRenewals() {
                             <tr><td colSpan={6} style={{ textAlign: 'center', padding: 32, color: 'var(--text-light)' }}>No renewals pending.</td></tr>
                         )}
                         {renewals.map(cert => {
-                            const user = USERS.find(u => u.id === cert.userId);
+                            const user = getUserById(cert.userId);
                             return (
                                 <tr key={cert.id}>
                                     <td>

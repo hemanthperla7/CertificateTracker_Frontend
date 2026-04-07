@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useCerts } from '../../context/CertContext';
 import { useAuth } from '../../context/AuthContext';
@@ -9,14 +9,16 @@ import './UserDashboard.css';
 
 export default function UserDashboard() {
     const { currentUser } = useAuth();
-    const { getCertsByUser, updateCertification } = useCerts();
+    const { getCertsByUser, loading, error, refreshCertifications, updateCertification } = useCerts();
     const navigate = useNavigate();
+    const [actionError, setActionError] = useState('');
 
     const certs = getCertsByUser(currentUser?.id);
+    const isActiveLike = cert => cert.status === 'active' || cert.status === 'expiring';
 
     const stats = useMemo(() => ({
         total: certs.length,
-        active: certs.filter(c => c.status === 'active').length,
+        active: certs.filter(isActiveLike).length,
         expiring: certs.filter(c => c.status === 'expiring').length,
         expired: certs.filter(c => c.status === 'expired').length,
     }), [certs]);
@@ -24,8 +26,12 @@ export default function UserDashboard() {
     const hasExpiring = stats.expiring > 0;
     const recentCerts = certs.slice(0, 3);
 
-    function handleRenew(cert) {
-        updateCertification(cert.id, { status: 'renewal_pending', renewalStatus: 'pending' });
+    async function handleRenew(cert) {
+        setActionError('');
+        const result = await updateCertification(cert.id, { status: 'renewal_pending', renewalStatus: 'pending' });
+        if (!result.success) {
+            setActionError(result.error || 'Failed to update certification status.');
+        }
     }
 
     return (
@@ -48,6 +54,14 @@ export default function UserDashboard() {
                 <StatsCard icon="⏰" value={stats.expiring} label="Expiring Soon" color="#F59E0B" />
                 <StatsCard icon="❌" value={stats.expired} label="Expired" color="#EF4444" />
             </div>
+
+            {loading && <div className="card" style={{ marginBottom: 20, color: 'var(--text-light)' }}>Loading certifications...</div>}
+            {(error || actionError) && (
+                <div className="card" style={{ marginBottom: 20 }}>
+                    <div className="login-error" style={{ marginBottom: 8 }}>{actionError || error}</div>
+                    <button className="btn btn-outline btn-sm" onClick={refreshCertifications}>Retry</button>
+                </div>
+            )}
 
             {/* Expiry Alert */}
             {hasExpiring && (

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useCerts } from '../../context/CertContext';
 import { useAuth } from '../../context/AuthContext';
-import { USERS, computeStatus } from '../../data/mockData';
+import { computeStatus } from '../../data/mockData';
 import './CertificationForm.css';
 
 const CATEGORIES = [
@@ -11,18 +11,20 @@ const CATEGORIES = [
 ];
 
 export default function CertificationForm({ mode = 'add' }) {
-    const { currentUser } = useAuth();
+    const { currentUser, users } = useAuth();
     const { certifications, addCertification, updateCertification } = useCerts();
     const navigate = useNavigate();
     const { certId } = useParams();
 
     const isAdmin = currentUser?.role === 'admin';
+    const userOptions = users.filter(u => u.role === 'user');
+    const defaultUserId = userOptions[0]?.id || '';
     const backPath = isAdmin ? '/admin/certifications' : '/user/certifications';
 
     const existingCert = certId ? certifications.find(c => c.id === certId) : null;
 
     const [form, setForm] = useState({
-        userId: isAdmin ? 'john' : currentUser?.id,
+        userId: isAdmin ? defaultUserId : currentUser?.id,
         name: '',
         issuer: '',
         certNumber: '',
@@ -35,6 +37,8 @@ export default function CertificationForm({ mode = 'add' }) {
     });
 
     const [success, setSuccess] = useState(false);
+    const [error, setError] = useState('');
+    const [submitting, setSubmitting] = useState(false);
 
     useEffect(() => {
         if (existingCert) {
@@ -53,22 +57,40 @@ export default function CertificationForm({ mode = 'add' }) {
         }
     }, [existingCert]);
 
+    useEffect(() => {
+        if (!existingCert && isAdmin && !form.userId && defaultUserId) {
+            setForm(prev => ({ ...prev, userId: defaultUserId }));
+        }
+    }, [existingCert, isAdmin, form.userId, defaultUserId]);
+
     function handleChange(e) {
         const { name, value } = e.target;
         setForm(prev => ({ ...prev, [name]: value }));
     }
 
-    function handleSubmit(e) {
+    async function handleSubmit(e) {
         e.preventDefault();
+        setError('');
+        setSubmitting(true);
+
         const status = computeStatus(form.expiryDate);
         const certData = { ...form, status };
 
+        let result;
         if (existingCert) {
-            updateCertification(existingCert.id, certData);
+            result = await updateCertification(existingCert.id, certData);
         } else {
-            addCertification(certData);
+            result = await addCertification(certData);
         }
+
+        if (!result?.success) {
+            setError(result?.error || 'Unable to save certification');
+            setSubmitting(false);
+            return;
+        }
+
         setSuccess(true);
+        setSubmitting(false);
         setTimeout(() => navigate(backPath), 1200);
     }
 
@@ -90,6 +112,7 @@ export default function CertificationForm({ mode = 'add' }) {
                         ✅ Certification {existingCert ? 'updated' : 'added'} successfully! Redirecting...
                     </div>
                 )}
+                {error && <div className="login-error">{error}</div>}
 
                 <form onSubmit={handleSubmit}>
                     {isAdmin && (
@@ -101,8 +124,9 @@ export default function CertificationForm({ mode = 'add' }) {
                                 value={form.userId}
                                 onChange={handleChange}
                                 required
+                                disabled={userOptions.length === 0}
                             >
-                                {USERS.filter(u => u.role === 'user').map(u => (
+                                {userOptions.map(u => (
                                     <option key={u.id} value={u.id}>{u.name}</option>
                                 ))}
                             </select>
@@ -214,7 +238,7 @@ export default function CertificationForm({ mode = 'add' }) {
                         <button type="button" className="btn btn-outline" onClick={() => navigate(backPath)}>
                             Cancel
                         </button>
-                        <button type="submit" className="btn btn-primary">
+                        <button type="submit" className="btn btn-primary" disabled={submitting}>
                             {existingCert ? '💾 Update Certification' : '+ Add Certification'}
                         </button>
                     </div>

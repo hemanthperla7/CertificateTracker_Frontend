@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import './Login.css';
 
@@ -11,23 +11,19 @@ export default function Login() {
     const { login } = useAuth();
     const navigate = useNavigate();
 
-    function handleSubmit(e) {
+    async function handleSubmit(e) {
         e.preventDefault();
         setError('');
-        const result = login(email, password);
+        const result = await login(email, password);
         if (result.success) {
             navigate(result.user.role === 'admin' ? '/admin' : '/user');
         } else {
-            setError(result.error);
-        }
-    }
-
-    function quickLogin(em, pw) {
-        setEmail(em);
-        setPassword(pw);
-        const result = login(em, pw);
-        if (result.success) {
-            navigate(result.user.role === 'admin' ? '/admin' : '/user');
+            const triedAdmin = email.trim().toLowerCase().includes('admin');
+            if (triedAdmin && /not found|invalid|request failed|something went wrong/i.test(result.error || '')) {
+                setError('Admin login failed. Please verify an admin account exists in backend database with role admin and correct password.');
+            } else {
+                setError(result.error);
+            }
         }
     }
 
@@ -123,50 +119,11 @@ export default function Login() {
                         <button type="submit" className="btn btn-primary login-submit">
                             Sign In
                         </button>
+
+                        <p className="auth-switch-text">
+                            New to Certification Tracker? <Link to="/signup">Create an account</Link>
+                        </p>
                     </form>
-
-                    <div className="demo-section">
-                        <p className="demo-label">Quick Access — Demo Accounts</p>
-
-                        <div className="demo-account" onClick={() => quickLogin('admin@certify.pro', 'admin123')}>
-                            <div className="demo-tag-row">
-                                <span className="demo-type">ADMIN ACCOUNT</span>
-                            </div>
-                            <div className="demo-row">
-                                <div>
-                                    <div className="demo-email">admin@certify.pro</div>
-                                    <div className="demo-pass">🔑 admin123</div>
-                                </div>
-                                <span className="role-tag admin">ADMIN</span>
-                            </div>
-                        </div>
-
-                        <div className="demo-account" onClick={() => quickLogin('john@example.com', 'user123')}>
-                            <div className="demo-tag-row">
-                                <span className="demo-type">USER ACCOUNT (JOHN)</span>
-                            </div>
-                            <div className="demo-row">
-                                <div>
-                                    <div className="demo-email">john@example.com</div>
-                                    <div className="demo-pass">🔑 user123</div>
-                                </div>
-                                <span className="role-tag user">USER</span>
-                            </div>
-                        </div>
-
-                        <div className="demo-account" onClick={() => quickLogin('sarah@example.com', 'user123')}>
-                            <div className="demo-tag-row">
-                                <span className="demo-type">USER ACCOUNT (SARAH)</span>
-                            </div>
-                            <div className="demo-row">
-                                <div>
-                                    <div className="demo-email">sarah@example.com</div>
-                                    <div className="demo-pass">🔑 user123</div>
-                                </div>
-                                <span className="role-tag user">USER</span>
-                            </div>
-                        </div>
-                    </div>
                 </div>
             </div>
         </div>

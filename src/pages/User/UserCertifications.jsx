@@ -6,14 +6,24 @@ import CertCard from '../../components/CertCard/CertCard';
 
 export default function UserCertifications({ filterStatus }) {
     const { currentUser } = useAuth();
-    const { getCertsByUser, updateCertification } = useCerts();
+    const { getCertsByUser, loading, error, refreshCertifications, updateCertification } = useCerts();
     const navigate = useNavigate();
 
     const allCerts = getCertsByUser(currentUser?.id);
     const [search, setSearch] = useState('');
+    const [actionError, setActionError] = useState('');
+    const isActiveLike = cert => cert.status === 'active' || cert.status === 'expiring';
 
     const certs = useMemo(() => {
-        let list = filterStatus ? allCerts.filter(c => c.status === filterStatus) : allCerts;
+        let list = allCerts;
+
+        if (filterStatus === 'active') {
+            // Active means currently valid, so include expiring certificates too.
+            list = allCerts.filter(isActiveLike);
+        } else if (filterStatus) {
+            list = allCerts.filter(c => c.status === filterStatus);
+        }
+
         if (search) {
             list = list.filter(c =>
                 c.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -33,8 +43,12 @@ export default function UserCertifications({ filterStatus }) {
 
     const title = titleMap[filterStatus] ?? 'My Certifications';
 
-    function handleRenew(cert) {
-        updateCertification(cert.id, { status: 'renewal_pending', renewalStatus: 'pending' });
+    async function handleRenew(cert) {
+        setActionError('');
+        const result = await updateCertification(cert.id, { status: 'renewal_pending', renewalStatus: 'pending' });
+        if (!result.success) {
+            setActionError(result.error || 'Failed to update certification status.');
+        }
     }
 
     return (
@@ -58,6 +72,14 @@ export default function UserCertifications({ filterStatus }) {
                     onChange={e => setSearch(e.target.value)}
                 />
             </div>
+
+            {loading && <div className="card" style={{ marginBottom: 20, color: 'var(--text-light)' }}>Loading certifications...</div>}
+            {(error || actionError) && (
+                <div className="card" style={{ marginBottom: 20 }}>
+                    <div className="login-error" style={{ marginBottom: 8 }}>{actionError || error}</div>
+                    <button className="btn btn-outline btn-sm" onClick={refreshCertifications}>Retry</button>
+                </div>
+            )}
 
             {certs.length === 0 ? (
                 <div className="card" style={{ textAlign: 'center', padding: 48, color: 'var(--text-light)' }}>

@@ -1,15 +1,18 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCerts } from '../../context/CertContext';
-import { USERS, formatDate, getDaysLeft } from '../../data/mockData';
+import { useAuth } from '../../context/AuthContext';
+import { formatDate } from '../../data/mockData';
 import StatusBadge from '../../components/StatusBadge/StatusBadge';
 import './AllCertifications.css';
 
 export default function AllCertifications() {
-    const { certifications, deleteCertification } = useCerts();
+    const { certifications, loading, error, refreshCertifications, deleteCertification } = useCerts();
+    const { getUserById } = useAuth();
     const navigate = useNavigate();
     const [search, setSearch] = useState('');
     const [filterStatus, setFilterStatus] = useState('all');
+    const [actionError, setActionError] = useState('');
 
     const filtered = useMemo(() => {
         return certifications.filter(c => {
@@ -22,9 +25,13 @@ export default function AllCertifications() {
         });
     }, [certifications, search, filterStatus]);
 
-    function handleDelete(id) {
+    async function handleDelete(id) {
+        setActionError('');
         if (window.confirm('Delete this certification?')) {
-            deleteCertification(id);
+            const result = await deleteCertification(id);
+            if (!result.success) {
+                setActionError(result.error || 'Failed to delete certification.');
+            }
         }
     }
 
@@ -41,6 +48,13 @@ export default function AllCertifications() {
             </div>
 
             <div className="card">
+                {loading && <div style={{ color: 'var(--text-light)', marginBottom: 12 }}>Loading certifications...</div>}
+                {(error || actionError) && (
+                    <div style={{ marginBottom: 12 }}>
+                        <div className="login-error" style={{ marginBottom: 8 }}>{actionError || error}</div>
+                        <button className="btn btn-outline btn-sm" onClick={refreshCertifications}>Retry</button>
+                    </div>
+                )}
                 <div className="filter-bar">
                     <input
                         className="form-control search-input"
@@ -79,8 +93,7 @@ export default function AllCertifications() {
                                 <tr><td colSpan={7} className="empty-row">No certifications found.</td></tr>
                             )}
                             {filtered.map(cert => {
-                                const user = USERS.find(u => u.id === cert.userId);
-                                const daysLeft = getDaysLeft(cert.expiryDate);
+                                const user = getUserById(cert.userId);
                                 return (
                                     <tr key={cert.id}>
                                         <td>

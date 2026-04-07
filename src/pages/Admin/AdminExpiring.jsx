@@ -1,12 +1,24 @@
+import { useState } from 'react';
 import { useCerts } from '../../context/CertContext';
-import { USERS, formatDate, getDaysLeft } from '../../data/mockData';
+import { useAuth } from '../../context/AuthContext';
+import { formatDate, getDaysLeft } from '../../data/mockData';
 import StatusBadge from '../../components/StatusBadge/StatusBadge';
 import { useNavigate } from 'react-router-dom';
 
 export default function AdminExpiring() {
-    const { certifications, updateCertification } = useCerts();
+    const { certifications, loading, error, refreshCertifications, updateCertification } = useCerts();
+    const { getUserById } = useAuth();
     const navigate = useNavigate();
     const expiring = certifications.filter(c => c.status === 'expiring');
+    const [actionError, setActionError] = useState('');
+
+    async function handleInitiateRenewal(certId) {
+        setActionError('');
+        const result = await updateCertification(certId, { status: 'renewal_pending', renewalStatus: 'pending' });
+        if (!result.success) {
+            setActionError(result.error || 'Failed to initiate renewal.');
+        }
+    }
 
     return (
         <div>
@@ -17,6 +29,13 @@ export default function AdminExpiring() {
                 </div>
             </div>
             <div className="card">
+                {loading && <div style={{ color: 'var(--text-light)', marginBottom: 12 }}>Loading certifications...</div>}
+                {(error || actionError) && (
+                    <div style={{ marginBottom: 12 }}>
+                        <div className="login-error" style={{ marginBottom: 8 }}>{actionError || error}</div>
+                        <button className="btn btn-outline btn-sm" onClick={refreshCertifications}>Retry</button>
+                    </div>
+                )}
                 <table>
                     <thead>
                         <tr>
@@ -34,7 +53,7 @@ export default function AdminExpiring() {
                             <tr><td colSpan={7} style={{ textAlign: 'center', padding: 32, color: 'var(--text-light)' }}>No expiring certifications.</td></tr>
                         )}
                         {expiring.map(cert => {
-                            const user = USERS.find(u => u.id === cert.userId);
+                            const user = getUserById(cert.userId);
                             const daysLeft = getDaysLeft(cert.expiryDate);
                             return (
                                 <tr key={cert.id}>
@@ -58,9 +77,7 @@ export default function AdminExpiring() {
                                         <div style={{ display: 'flex', gap: 6 }}>
                                             <button
                                                 className="btn btn-warning btn-sm"
-                                                onClick={() => {
-                                                    updateCertification(cert.id, { status: 'renewal_pending', renewalStatus: 'pending' });
-                                                }}
+                                                onClick={() => handleInitiateRenewal(cert.id)}
                                             >🔄 Initiate Renewal</button>
                                             <button
                                                 className="btn-icon"

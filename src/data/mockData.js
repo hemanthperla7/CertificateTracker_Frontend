@@ -2,8 +2,8 @@ export const USERS = [
   {
     id: 'admin',
     name: 'Admin User',
-    email: 'admin@certify.pro',
-    password: 'admin123',
+    email: 'hemanthperla7@gmail.com',
+    password: 'Hemanth@1234',
     role: 'admin',
     initials: 'AU',
     color: '#7C6EE3',

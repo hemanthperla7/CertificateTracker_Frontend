@@ -4,6 +4,8 @@ import { CertProvider } from './context/CertContext';
 import Sidebar from './components/Sidebar/Sidebar';
 import Navbar from './components/Navbar/Navbar';
 import Login from './pages/Login/Login';
+import Signup from './pages/Signup/Signup';
+import Notifications from './pages/Notifications/Notifications';
 import AdminDashboard from './pages/Admin/AdminDashboard';
 import AllCertifications from './pages/Admin/AllCertifications';
 import AdminUsers from './pages/Admin/AdminUsers';
@@ -48,6 +50,7 @@ function ProtectedLayout({ role }) {
                 <Route path="active" element={<UserCertifications filterStatus="active" />} />
                 <Route path="expiring" element={<UserCertifications filterStatus="expiring" />} />
                 <Route path="expired" element={<UserCertifications filterStatus="expired" />} />
+                <Route path="notifications" element={<Notifications />} />
                 <Route path="add-certification" element={<CertificationForm mode="add" />} />
                 <Route path="edit-certification/:certId" element={<CertificationForm mode="edit" />} />
               </>
@@ -64,6 +67,7 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={currentUser ? <Navigate to={currentUser.role === 'admin' ? '/admin' : '/user'} /> : <Login />} />
+      <Route path="/signup" element={currentUser ? <Navigate to={currentUser.role === 'admin' ? '/admin' : '/user'} /> : <Signup />} />
       <Route path="/admin/*" element={<ProtectedLayout role="admin" />} />
       <Route path="/user/*" element={<ProtectedLayout role="user" />} />
       <Route path="*" element={<Navigate to="/login" replace />} />

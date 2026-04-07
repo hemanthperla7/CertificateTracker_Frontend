@@ -28,6 +28,7 @@ const userLinks = [
         items: [
             { to: '/user', label: 'Dashboard', icon: '📊', end: true },
             { to: '/user/certifications', label: 'My Certifications', icon: '📋' },
+            { to: '/user/notifications', label: 'Notifications', icon: '🔔' },
             { to: '/user/add-certification', label: 'Add Certification', icon: '➕' },
         ],
     },

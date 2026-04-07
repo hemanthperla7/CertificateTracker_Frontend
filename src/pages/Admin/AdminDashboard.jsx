@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts';
 import { useCerts } from '../../context/CertContext';
-import { USERS } from '../../data/mockData';
+import { useAuth } from '../../context/AuthContext';
 import StatsCard from '../../components/StatsCard/StatsCard';
 import StatusBadge from '../../components/StatusBadge/StatusBadge';
 import { formatDate, getDaysLeft } from '../../data/mockData';
@@ -11,12 +11,25 @@ import './AdminDashboard.css';
 const COLORS = ['#22C55E', '#F59E0B', '#EF4444', '#38BDF8'];
 
 export default function AdminDashboard() {
-    const { certifications, deleteCertification } = useCerts();
+    const { certifications, loading, error, refreshCertifications, deleteCertification } = useCerts();
+    const { users, getUserById, sendBulkEmail } = useAuth();
     const navigate = useNavigate();
+    const [sentLog, setSentLog] = useState(() => {
+        try {
+            const stored = localStorage.getItem('certifypro_admin_notification_sent');
+            return stored ? JSON.parse(stored) : [];
+        } catch {
+            return [];
+        }
+    });
+    const [emailFeedback, setEmailFeedback] = useState('');
+    const [sendingReminderId, setSendingReminderId] = useState(null);
+
+    const isActiveValid = cert => cert.status === 'active' || cert.status === 'expiring';
 
     const stats = useMemo(() => {
         const total = certifications.length;
-        const active = certifications.filter(c => c.status === 'active').length;
+        const active = certifications.filter(isActiveValid).length;
         const expiring = certifications.filter(c => c.status === 'expiring').length;
         const expired = certifications.filter(c => c.status === 'expired').length;
         const renewal = certifications.filter(c => c.status === 'renewal_pending').length;
@@ -37,15 +50,79 @@ export default function AdminDashboard() {
         [certifications]
     );
 
-    const users = USERS.filter(u => u.role === 'user');
+    const reminderCerts = useMemo(() =>
+        certifications
+            .filter(c => c.status === 'expiring')
+            .map(cert => {
+                const user = getUserById(cert.userId);
+                const daysLeft = getDaysLeft(cert.expiryDate);
+                return {
+                    cert,
+                    user,
+                    daysLeft,
+                    id: `${cert.id}_${cert.expiryDate}`,
+                };
+            })
+            .sort((a, b) => a.daysLeft - b.daysLeft),
+        [certifications, getUserById]
+    );
+
+    const sentNotifications = reminderCerts.filter(item => sentLog.includes(item.id));
+    const unsentNotifications = reminderCerts.filter(item => !sentLog.includes(item.id));
+
+    const regularUsers = users.filter(u => u.role === 'user');
 
     const today = new Date();
     const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
     const dateStr = today.toLocaleDateString('en-US', options);
 
-    function handleDelete(id) {
+    async function handleDelete(id) {
         if (window.confirm('Delete this certification?')) {
-            deleteCertification(id);
+            const result = await deleteCertification(id);
+            if (!result.success) {
+                setEmailFeedback(result.error || 'Failed to delete certification.');
+            }
+        }
+    }
+
+    function persistSent(next) {
+        setSentLog(next);
+        localStorage.setItem('certifypro_admin_notification_sent', JSON.stringify(next));
+    }
+
+    async function sendReminder(item) {
+        if (!item.user?.id) return;
+
+        setEmailFeedback('');
+        setSendingReminderId(item.id);
+
+        const result = await sendBulkEmail({
+            userIds: [item.user.id],
+            title: `Certification reminder: ${item.cert.name}`,
+            message:
+                `Hi ${item.user.name},\n\n` +
+                `This is a reminder that your certification is expiring soon.\n\n` +
+                `Certification: ${item.cert.name}\n` +
+                `Issuer: ${item.cert.issuer}\n` +
+                `Expiry Date: ${formatDate(item.cert.expiryDate)}\n` +
+                `Days Left: ${item.daysLeft}\n\n` +
+                `Please review and renew it as needed.\n\nRegards,\nAdmin`,
+        });
+
+        if (result.success) {
+            persistSent(Array.from(new Set([...sentLog, item.id])));
+            setEmailFeedback(`Email sent to ${item.user.name}.`);
+        } else {
+            setEmailFeedback(result.error || `Failed to send email to ${item.user.name}.`);
+        }
+
+        setSendingReminderId(null);
+    }
+
+    async function sendNextReminder() {
+        const nextUnsent = unsentNotifications[0];
+        if (nextUnsent) {
+            await sendReminder(nextUnsent);
         }
     }
 
@@ -61,10 +138,125 @@ export default function AdminDashboard() {
                 </button>
             </div>
 
+            {loading && (
+                <div className="card" style={{ marginBottom: 20, color: 'var(--text-light)' }}>
+                    Loading certification data...
+                </div>
+            )}
+
+            {error && (
+                <div className="card" style={{ marginBottom: 20 }}>
+                    <div className="login-error" style={{ marginBottom: 10 }}>{error}</div>
+                    <button className="btn btn-outline btn-sm" onClick={refreshCertifications}>Retry</button>
+                </div>
+            )}
+
+            <div className="card notif-panel-card">
+                <div className="card-header-row">
+                    <div>
+                        <h3 className="card-title">📨 Expiry Reminders</h3>
+                        <p className="notif-panel-subtitle">Send reminder emails to users with expiring certifications directly from the admin dashboard.</p>
+                    </div>
+                    <button className="btn btn-primary" onClick={sendNextReminder} disabled={unsentNotifications.length === 0}>
+                        Send next expiry reminder
+                    </button>
+                </div>
+
+                <div className="notif-panel-stats">
+                    <div className="notif-panel-stat">
+                        <span className="notif-panel-stat-value">{reminderCerts.length}</span>
+                        <span className="notif-panel-stat-label">Total reminders</span>
+                    </div>
+                    <div className="notif-panel-stat">
+                        <span className="notif-panel-stat-value">{unsentNotifications.length}</span>
+                        <span className="notif-panel-stat-label">Pending emails</span>
+                    </div>
+                    <div className="notif-panel-stat">
+                        <span className="notif-panel-stat-value">{sentNotifications.length}</span>
+                        <span className="notif-panel-stat-label">Sent emails</span>
+                    </div>
+                </div>
+                {emailFeedback && (
+                    <div
+                        style={{
+                            marginTop: 10,
+                            marginBottom: 10,
+                            color: emailFeedback.toLowerCase().includes('failed') ? '#EF4444' : '#22C55E',
+                            fontWeight: 600,
+                        }}
+                    >
+                        {emailFeedback}
+                    </div>
+                )}
+
+                <div className="notif-panel-table-wrap">
+                    <table className="notif-panel-table">
+                        <thead>
+                            <tr>
+                                <th>Certification</th>
+                                <th>User</th>
+                                <th>Days Left</th>
+                                <th>Status</th>
+                                <th>Email</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {reminderCerts.length === 0 && (
+                                <tr>
+                                    <td colSpan={5} className="empty-row">No expiring certifications found.</td>
+                                </tr>
+                            )}
+                            {reminderCerts.map(item => {
+                                const sent = sentLog.includes(item.id);
+                                return (
+                                    <tr key={item.id}>
+                                        <td>
+                                            <div className="notif-cert-name">{item.cert.name}</div>
+                                            <div className="notif-cert-issuer">{item.cert.issuer}</div>
+                                        </td>
+                                        <td>
+                                            <div className="notif-user-cell">
+                                                <div className="avatar avatar-sm" style={{ background: item.user?.color }}>
+                                                    {item.user?.initials}
+                                                </div>
+                                                <div>
+                                                    <div className="notif-user-name">{item.user?.name}</div>
+                                                    <div className="notif-user-email">{item.user?.email}</div>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <span className={`notif-days-left ${item.daysLeft <= 14 ? 'urgent' : ''}`}>
+                                                {item.daysLeft} days
+                                            </span>
+                                        </td>
+                                        <td><StatusBadge status={item.cert.status} /></td>
+                                        <td>
+                                            <div className="notif-email-actions">
+                                                <button
+                                                    className="btn btn-outline btn-sm"
+                                                    onClick={() => sendReminder(item)}
+                                                    disabled={!item.user?.email || sendingReminderId === item.id}
+                                                >
+                                                    {sendingReminderId === item.id ? 'Sending...' : sent ? 'Resend Email' : 'Send Email'}
+                                                </button>
+                                                <span className={`notif-sent-state ${sent ? 'sent' : 'pending'}`}>
+                                                    {sent ? 'Sent' : 'Pending'}
+                                                </span>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
             {/* Stats Row */}
             <div className="stats-row">
                 <StatsCard icon="📋" value={stats.total} label="Total Certs" color="#6C63FF" />
-                <StatsCard icon="✅" value={stats.active} label="Active" color="#22C55E" />
+                <StatsCard icon="✅" value={stats.active} label="Active Valid" color="#22C55E" />
                 <StatsCard icon="⏰" value={stats.expiring} label="Expiring Soon" color="#F59E0B" />
                 <StatsCard icon="❌" value={stats.expired} label="Expired" color="#EF4444" />
                 <StatsCard icon="🔄" value={stats.renewal} label="Renewal Pending" color="#38BDF8" />
@@ -113,7 +305,7 @@ export default function AdminDashboard() {
                         <h3 className="card-title">👥 Users</h3>
                         <Link to="/admin/users" className="view-all">View All</Link>
                     </div>
-                    {users.map(user => {
+                    {regularUsers.map(user => {
                         const count = certifications.filter(c => c.userId === user.id).length;
                         return (
                             <div key={user.id} className="user-row">
@@ -149,7 +341,7 @@ export default function AdminDashboard() {
                         </thead>
                         <tbody>
                             {attentionCerts.map(cert => {
-                                const user = USERS.find(u => u.id === cert.userId);
+                                const user = getUserById(cert.userId);
                                 const daysLeft = getDaysLeft(cert.expiryDate);
                                 const expired = daysLeft < 0;
                                 return (
