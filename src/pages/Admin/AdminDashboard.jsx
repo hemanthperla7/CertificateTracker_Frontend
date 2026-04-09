@@ -1,6 +1,5 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts';
 import { useCerts } from '../../context/CertContext';
 import { useAuth } from '../../context/AuthContext';
 import StatsCard from '../../components/StatsCard/StatsCard';
@@ -8,7 +7,7 @@ import StatusBadge from '../../components/StatusBadge/StatusBadge';
 import { formatDate, getDaysLeft } from '../../data/mockData';
 import './AdminDashboard.css';
 
-const COLORS = ['#22C55E', '#F59E0B', '#EF4444', '#38BDF8'];
+const AdminStatusChart = lazy(() => import('../../components/AdminStatusChart/AdminStatusChart'));
 
 export default function AdminDashboard() {
     const { certifications, loading, error, refreshCertifications, deleteCertification } = useCerts();
@@ -24,6 +23,12 @@ export default function AdminDashboard() {
     });
     const [emailFeedback, setEmailFeedback] = useState('');
     const [sendingReminderId, setSendingReminderId] = useState(null);
+    const [showChart, setShowChart] = useState(false);
+
+    useEffect(() => {
+        const timer = window.setTimeout(() => setShowChart(true), 0);
+        return () => window.clearTimeout(timer);
+    }, []);
 
     const isActiveValid = cert => cert.status === 'active' || cert.status === 'expiring';
 
@@ -71,6 +76,7 @@ export default function AdminDashboard() {
     const unsentNotifications = reminderCerts.filter(item => !sentLog.includes(item.id));
 
     const regularUsers = users.filter(u => u.role === 'user');
+    const userCertCount = userId => certifications.filter(c => String(c.userId) === String(userId)).length;
 
     const today = new Date();
     const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
@@ -268,34 +274,13 @@ export default function AdminDashboard() {
                 <div className="card chart-card">
                     <h3 className="card-title">Certification Status Overview</h3>
                     <div className="chart-area">
-                        <ResponsiveContainer width={200} height={200}>
-                            <PieChart>
-                                <Pie
-                                    data={pieData}
-                                    cx="50%"
-                                    cy="50%"
-                                    innerRadius={60}
-                                    outerRadius={90}
-                                    dataKey="value"
-                                    paddingAngle={2}
-                                >
-                                    {pieData.map((entry, index) => (
-                                        <Cell key={index} fill={COLORS[index]} />
-                                    ))}
-                                </Pie>
-                                <Tooltip />
-                            </PieChart>
-                        </ResponsiveContainer>
-                        <div className="chart-center-text">Total</div>
-                        <div className="chart-legend">
-                            {pieData.map((d, i) => (
-                                <div key={d.name} className="legend-row">
-                                    <span className="legend-dot" style={{ background: COLORS[i] }} />
-                                    <span className="legend-name">{d.name}</span>
-                                    <span className="legend-val">{d.value}</span>
-                                </div>
-                            ))}
-                        </div>
+                        {showChart ? (
+                            <Suspense fallback={<div style={{ color: 'var(--text-light)' }}>Loading chart...</div>}>
+                                <AdminStatusChart pieData={pieData} />
+                            </Suspense>
+                        ) : (
+                            <div style={{ color: 'var(--text-light)' }}>Preparing chart...</div>
+                        )}
                     </div>
                 </div>
 
@@ -306,7 +291,6 @@ export default function AdminDashboard() {
                         <Link to="/admin/users" className="view-all">View All</Link>
                     </div>
                     {regularUsers.map(user => {
-                        const count = certifications.filter(c => c.userId === user.id).length;
                         return (
                             <div key={user.id} className="user-row">
                                 <div className="avatar" style={{ background: user.color }}>{user.initials}</div>
@@ -314,7 +298,7 @@ export default function AdminDashboard() {
                                     <div className="user-name">{user.name}</div>
                                     <div className="user-email">{user.email}</div>
                                 </div>
-                                <span className="cert-count-badge">{count} certs</span>
+                                <span className="cert-count-badge">{userCertCount(user.id)} certs</span>
                             </div>
                         );
                     })}

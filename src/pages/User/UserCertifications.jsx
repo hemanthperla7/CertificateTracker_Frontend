@@ -6,7 +6,7 @@ import CertCard from '../../components/CertCard/CertCard';
 
 export default function UserCertifications({ filterStatus }) {
     const { currentUser } = useAuth();
-    const { getCertsByUser, loading, error, refreshCertifications, updateCertification } = useCerts();
+    const { getCertsByUser, loading, error, refreshCertifications, updateCertification, deleteCertification } = useCerts();
     const navigate = useNavigate();
 
     const allCerts = getCertsByUser(currentUser?.id);
@@ -49,6 +49,28 @@ export default function UserCertifications({ filterStatus }) {
         if (!result.success) {
             setActionError(result.error || 'Failed to update certification status.');
         }
+    }
+
+    async function handleDelete(cert) {
+        setActionError('');
+        const confirmed = window.confirm(`Delete certificate "${cert.name}"?`);
+        if (!confirmed) return;
+
+        const result = await deleteCertification(cert.id);
+        if (!result.success) {
+            setActionError(result.error || 'Failed to delete certification.');
+        }
+    }
+
+    function handleView(cert) {
+        if (cert.credentialUrl) {
+            window.open(cert.credentialUrl, '_blank', 'noopener,noreferrer');
+            return;
+        }
+
+        window.alert(
+            `Certification: ${cert.name}\nIssuer: ${cert.issuer}\nIssue Date: ${cert.issueDate}\nExpiry Date: ${cert.expiryDate}\nStatus: ${cert.status}`
+        );
     }
 
     return (
@@ -99,8 +121,9 @@ export default function UserCertifications({ filterStatus }) {
                             key={cert.id}
                             cert={cert}
                             onRenew={handleRenew}
+                            onDelete={handleDelete}
                             onEdit={() => navigate(`/user/edit-certification/${cert.id}`)}
-                            onView={() => { }}
+                            onView={handleView}
                         />
                     ))}
                 </div>

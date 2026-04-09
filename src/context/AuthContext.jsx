@@ -174,6 +174,10 @@ export function AuthProvider({ children }) {
                 errorText = `Notification request failed (${response.status}). Check backend mail/SMTP configuration and server logs.`;
             }
 
+            if (path.startsWith('/api/certifications/')) {
+                errorText = `Certification request failed (${response.status}). ${errorText}`;
+            }
+
             const error = new Error(errorText);
             error.status = response.status;
             throw error;
@@ -319,8 +323,9 @@ export function AuthProvider({ children }) {
     }
 
     function getUserById(userId) {
-        if (currentUser?.id === userId) return currentUser;
-        return users.find(u => u.id === userId);
+        const targetId = String(userId);
+        if (currentUser?.id != null && String(currentUser.id) === targetId) return currentUser;
+        return users.find(u => String(u.id) === targetId);
     }
 
     useEffect(() => {

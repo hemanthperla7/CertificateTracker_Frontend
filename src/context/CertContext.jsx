@@ -67,7 +67,7 @@ function toBackendPayload(certification) {
 }
 
 export function CertProvider({ children }) {
-    const { currentUser, apiRequest } = useAuth();
+    const { currentUser, users, apiRequest } = useAuth();
     const [certifications, setCertifications] = useState([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
@@ -82,12 +82,37 @@ export function CertProvider({ children }) {
         setError('');
 
         try {
-            const response = await apiRequest(
-                `/api/certifications?userId=${encodeURIComponent(currentUser.id)}&page=0&size=100&sortBy=id`,
-                { method: 'GET' }
-            );
-            const pageData = unwrapApiData(response);
-            const data = Array.isArray(pageData?.content) ? pageData.content : [];
+            let data = [];
+
+            if (currentUser.role === 'admin') {
+                const sourceUsers = users.length > 0
+                    ? users
+                    : await apiRequest('/api/users', { method: 'GET' });
+
+                const userIds = [...new Set((Array.isArray(sourceUsers) ? sourceUsers : [])
+                    .filter(user => user?.id != null && String(user.role || '').toLowerCase() === 'user')
+                    .map(u => u?.id)
+                    .filter(id => id != null))];
+
+                if (userIds.length === 0) {
+                    setCertifications([]);
+                    return { success: true, certifications: [] };
+                }
+
+                const allUserCerts = await Promise.all(
+                    userIds.map(userId =>
+                        apiRequest(`/api/certifications/user/${encodeURIComponent(userId)}`, { method: 'GET' })
+                            .catch(() => [])
+                    )
+                );
+
+                data = allUserCerts.flatMap(list => (Array.isArray(list) ? list : []));
+            } else {
+                const response = await apiRequest(`/api/certifications/user/${encodeURIComponent(currentUser.id)}`, { method: 'GET' });
+                const pageData = unwrapApiData(response);
+                data = Array.isArray(pageData) ? pageData : [];
+            }
+
             const normalized = (Array.isArray(data) ? data : [])
                 .map(normalizeCertification)
                 .filter(Boolean);
@@ -106,7 +131,7 @@ export function CertProvider({ children }) {
 
     useEffect(() => {
         refreshCertifications();
-    }, [currentUser?.id, currentUser?.role]);
+    }, [currentUser?.id, currentUser?.role, users.length]);
 
     async function addCertification(cert) {
         try {
@@ -127,13 +152,8 @@ export function CertProvider({ children }) {
             });
             const saved = normalizeCertification(unwrapApiData(response));
 
-            if (saved) {
-                setCertifications(prev => [...prev, saved]);
-                return { success: true, certification: saved };
-            }
-
             await refreshCertifications();
-            return { success: true };
+            return { success: true, certification: saved || null };
         } catch (err) {
             const message = err?.message || 'Unable to add certification';
             setError(message);
@@ -153,9 +173,7 @@ export function CertProvider({ children }) {
             });
             const updated = normalizeCertification(unwrapApiData(response)) || merged;
 
-            setCertifications(prev =>
-                prev.map(c => (c.id === String(id) ? { ...c, ...updated } : c))
-            );
+            await refreshCertifications();
             return { success: true, certification: updated };
         } catch (err) {
             const message = err?.message || 'Unable to update certification';
@@ -168,6 +186,7 @@ export function CertProvider({ children }) {
         try {
             await apiRequest(`/api/certifications/${id}`, { method: 'DELETE' });
             setCertifications(prev => prev.filter(c => c.id !== String(id)));
+            await refreshCertifications();
             return { success: true };
         } catch (err) {
             const message = err?.message || 'Unable to delete certification';

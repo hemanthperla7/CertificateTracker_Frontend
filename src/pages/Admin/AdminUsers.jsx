@@ -56,6 +56,10 @@ export default function AdminUsers() {
         setSelectedUserIds(allSelected ? [] : allIds);
     }
 
+    function getUserCerts(userId) {
+        return certifications.filter(c => String(c.userId) === String(userId));
+    }
+
     async function handleDeleteUser(userId, userName) {
         const confirmed = window.confirm(`Delete user ${userName}?`);
         if (!confirmed) return;
@@ -179,7 +183,7 @@ export default function AdminUsers() {
                     </thead>
                     <tbody>
                         {regularUsers.map(user => {
-                            const uCerts = certifications.filter(c => c.userId === user.id);
+                            const uCerts = getUserCerts(user.id);
                             const active = uCerts.filter(c => c.status === 'active').length;
                             const expiring = uCerts.filter(c => c.status === 'expiring').length;
                             const expired = uCerts.filter(c => c.status === 'expired').length;
@@ -229,7 +233,7 @@ export default function AdminUsers() {
             </div>
 
             {regularUsers.map(user => {
-                const uCerts = certifications.filter(c => c.userId === user.id);
+                const uCerts = getUserCerts(user.id);
                 return (
                     <div key={user.id} className="card" style={{ marginTop: 20 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 }}>

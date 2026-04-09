@@ -2,7 +2,7 @@ import { getDaysLeft, formatDate } from '../../data/mockData';
 import StatusBadge from '../StatusBadge/StatusBadge';
 import './CertCard.css';
 
-export default function CertCard({ cert, onView, onRenew, onEdit }) {
+export default function CertCard({ cert, onView, onRenew, onEdit, onDelete }) {
     const daysLeft = getDaysLeft(cert.expiryDate);
     const absDay = Math.abs(daysLeft);
     const progress = Math.min(100, Math.max(0, (daysLeft / 365) * 100));
@@ -84,6 +84,11 @@ export default function CertCard({ cert, onView, onRenew, onEdit }) {
                 {(cert.status === 'expired' || cert.status === 'expiring') && (
                     <button className="btn btn-warning btn-sm" onClick={() => onRenew && onRenew(cert)}>
                         🔄 Renew
+                    </button>
+                )}
+                {onDelete && (
+                    <button className="btn-icon" onClick={() => onDelete(cert)} title="Delete">
+                        🗑
                     </button>
                 )}
                 <button className="btn-icon" onClick={() => onEdit && onEdit(cert)}>✏️</button>
