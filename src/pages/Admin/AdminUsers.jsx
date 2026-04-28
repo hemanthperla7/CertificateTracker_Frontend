@@ -7,7 +7,7 @@ import { useNavigate } from 'react-router-dom';
 
 export default function AdminUsers() {
     const { certifications } = useCerts();
-    const { users, fetchUsers, deleteUser, sendBulkEmail } = useAuth();
+    const { users, fetchUsers, sendBulkEmail } = useAuth();
     const navigate = useNavigate();
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
@@ -58,19 +58,6 @@ export default function AdminUsers() {
 
     function getUserCerts(userId) {
         return certifications.filter(c => String(c.userId) === String(userId));
-    }
-
-    async function handleDeleteUser(userId, userName) {
-        const confirmed = window.confirm(`Delete user ${userName}?`);
-        if (!confirmed) return;
-
-        const result = await deleteUser(userId);
-        if (!result.success) {
-            setError(result.error);
-            return;
-        }
-
-        setSelectedUserIds(prev => prev.filter(id => id !== userId));
     }
 
     async function handleSendEmail(e) {
@@ -209,20 +196,12 @@ export default function AdminUsers() {
                                     <td><span style={{ color: '#F59E0B', fontWeight: 600 }}>{expiring}</span></td>
                                     <td><span style={{ color: '#EF4444', fontWeight: 600 }}>{expired}</span></td>
                                     <td>
-                                        <div style={{ display: 'flex', gap: 6 }}>
-                                            <button
-                                                className="btn btn-outline btn-sm"
-                                                onClick={() => navigate('/admin/certifications')}
-                                            >
-                                                View Certs
-                                            </button>
-                                            <button
-                                                className="btn btn-outline btn-sm"
-                                                onClick={() => handleDeleteUser(user.id, user.name)}
-                                            >
-                                                Delete
-                                            </button>
-                                        </div>
+                                        <button
+                                            className="btn btn-outline btn-sm"
+                                            onClick={() => navigate('/admin/certifications')}
+                                        >
+                                            View Certs
+                                        </button>
                                     </td>
                                 </tr>
                             );
