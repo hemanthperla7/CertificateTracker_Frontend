@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 
 const AuthContext = createContext(null);
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:2307').replace(/\/$/, '');
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'https://certificatetrackerbackend-production.up.railway.app').replace(/\/$/, '');
 const AUTH_STORAGE_KEY = 'certifypro_auth';
 const CURRENT_USER_STORAGE_KEY = 'certifypro_current_user';
 const STRONG_PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d]).{8,}$/;
